@@ -1,0 +1,293 @@
+{% extends "base.html" %}
+{% block title %}Employee Dashboard – Leave Manager{% endblock %}
+
+{% block content %}
+<section class="lm-hero" aria-label="Leave balance">
+    <div class="lm-hero-top">
+        <span class="lm-hero-count">{{ balance }} day{{ '' if balance == 1 else 's' }} left</span>
+        <span class="lm-hero-total">of 12</span>
+    </div>
+
+    <div class="lm-day-strip" role="img" aria-label="{{ balance }} of 12 leave days remaining">
+        {% for i in range(12) %}
+            {% if i < balance %}
+                <span class="lm-day-block lm-day-block--mint"></span>
+            {% else %}
+                <span class="lm-day-block lm-day-block--used"></span>
+            {% endif %}
+        {% endfor %}
+    </div>
+
+    <div class="lm-hero-foot">
+        <div class="lm-hero-stats">
+            <span>{{ pending_count }} pending request{{ '' if pending_count == 1 else 's' }}</span>
+            <span>{{ approved_count }} approved request{{ '' if approved_count == 1 else 's' }}</span>
+        </div>
+        <a href="{{ url_for('employee.apply_leave') }}" class="btn btn-primary lm-hero-cta">
+            <i class="bi bi-plus-lg"></i>
+            <span>Apply for leave</span>
+        </a>
+    </div>
+</section>
+
+<div class="row g-4 mb-4">
+    <div class="col-lg-8">
+        <section class="lm-calendar-panel" aria-label="Leave calendar">
+            <div class="lm-cal-head">
+                <h2 class="lm-cal-title" id="cal-month-title">Leave calendar</h2>
+                <div class="lm-cal-nav">
+                    <button type="button" class="btn btn-outline-neutral btn-sm" id="cal-prev" aria-label="Previous month">
+                        <i class="bi bi-chevron-left"></i>
+                    </button>
+                    <button type="button" class="btn btn-outline-neutral btn-sm" id="cal-next" aria-label="Next month">
+                        <i class="bi bi-chevron-right"></i>
+                    </button>
+                </div>
+            </div>
+
+            <div class="lm-cal-grid" id="cal-grid"></div>
+
+            <div class="lm-cal-legend">
+                <span class="lm-legend-item"><span class="lm-legend-swatch lm-legend-swatch--approved"></span>Approved</span>
+                <span class="lm-legend-item"><span class="lm-legend-swatch lm-legend-swatch--pending"></span>Pending</span>
+                <span class="lm-legend-item"><span class="lm-legend-swatch lm-legend-swatch--today"></span>Today</span>
+                <span class="lm-legend-item"><span class="lm-legend-swatch lm-legend-swatch--sun"></span>Sunday (excluded)</span>
+            </div>
+        </section>
+    </div>
+
+    <div class="col-lg-4">
+        <section class="lm-surface h-100" aria-label="Upcoming leave">
+            <h2 class="h5 mb-3">Upcoming</h2>
+            <div id="upcoming-list"></div>
+        </section>
+    </div>
+</div>
+
+<div class="lm-section-bar">
+    <h2 class="h5 mb-0">Your requests</h2>
+    {% if leaves %}
+    <div class="lm-filter-tabs" role="tablist" aria-label="Filter requests by status">
+        <button type="button" class="lm-tab-btn is-active" data-filter="All">All</button>
+        <button type="button" class="lm-tab-btn" data-filter="Pending">Pending</button>
+        <button type="button" class="lm-tab-btn" data-filter="Approved">Approved</button>
+        <button type="button" class="lm-tab-btn" data-filter="Rejected">Rejected</button>
+    </div>
+    {% endif %}
+</div>
+
+{% if leaves %}
+<div class="lm-table-wrap">
+    <table class="lm-table" id="requests-table">
+        <thead>
+            <tr>
+                <th>From</th>
+                <th>To</th>
+                <th>Days</th>
+                <th>Reason</th>
+                <th>Status</th>
+                <th></th>
+            </tr>
+        </thead>
+        <tbody>
+            {% for l in leaves %}
+            <tr data-status="{{ l['status'] }}">
+                <td class="lm-cell-nowrap" data-label="From">{{ l['from_date'] }}</td>
+                <td class="lm-cell-nowrap" data-label="To">{{ l['to_date'] }}</td>
+                <td class="lm-cell-nowrap" data-label="Days">{{ l['days'] }}</td>
+                <td data-label="Reason">{{ l['reason'] }}</td>
+                <td class="lm-status-cell--{{ l['status'] | lower }}" data-label="Status">
+                    <span class="lm-status">
+                        <span class="lm-dot lm-dot--{{ l['status'] | lower }}"></span>
+                        {{ l['status'] }}
+                    </span>
+                </td>
+                <td class="lm-cell-nowrap text-end lm-mobile-actions" data-label="">
+                    {% if l['status'] == 'Pending' %}
+                    <form method="POST"
+                          action="{{ url_for('employee.cancel_leave', request_id=l['id']) }}"
+                          onsubmit="return confirm('Cancel this leave request?');">
+                        <button type="submit" class="btn-ghost-danger">
+                            <i class="bi bi-trash"></i>
+                            <span>Cancel request</span>
+                        </button>
+                    </form>
+                    {% endif %}
+                </td>
+            </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+</div>
+<div class="lm-empty d-none mt-2" id="filter-empty">
+    No requests match this status filter.
+</div>
+{% else %}
+<div class="lm-empty">
+    <p class="mb-3">No leave requests yet. Apply for leave when you need time off.</p>
+    <a href="{{ url_for('employee.apply_leave') }}" class="btn btn-primary">
+        <i class="bi bi-plus-lg"></i>
+        <span>Apply for leave</span>
+    </a>
+</div>
+{% endif %}
+{% endblock %}
+
+{% block scripts %}
+<script>
+(function () {
+    var leaves = {{ leaves_data | tojson }};
+    var todayIso = {{ today_iso | tojson }};
+
+    // ── Month Calendar ───────────────────────────────────────────────
+    var grid = document.getElementById('cal-grid');
+    var titleEl = document.getElementById('cal-month-title');
+    var prevBtn = document.getElementById('cal-prev');
+    var nextBtn = document.getElementById('cal-next');
+
+    var nowParts = todayIso.split('-').map(Number);
+    var viewYear = nowParts[0];
+    var viewMonth = nowParts[1] - 1;
+
+    var monthNames = [
+        'January', 'February', 'March', 'April', 'May', 'June',
+        'July', 'August', 'September', 'October', 'November', 'December'
+    ];
+    var dows = ['Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa', 'Su'];
+
+    function isoFor(y, m, d) {
+        return y + '-' + String(m + 1).padStart(2, '0') + '-' + String(d).padStart(2, '0');
+    }
+
+    function statusForDate(iso, isSunday) {
+        if (isSunday) return null;
+        var hasPending = false;
+        for (var i = 0; i < leaves.length; i++) {
+            var lv = leaves[i];
+            if (iso >= lv.from_date && iso <= lv.to_date) {
+                if (lv.status === 'Approved') return 'Approved';
+                if (lv.status === 'Pending') hasPending = true;
+            }
+        }
+        return hasPending ? 'Pending' : null;
+    }
+
+    function renderCalendar() {
+        titleEl.textContent = monthNames[viewMonth] + ' ' + viewYear;
+        grid.innerHTML = '';
+
+        dows.forEach(function (name, idx) {
+            var h = document.createElement('div');
+            h.className = 'lm-cal-dow' + (idx === 6 ? ' lm-cal-dow--sun' : '');
+            h.textContent = name;
+            grid.appendChild(h);
+        });
+
+        var firstDay = new Date(viewYear, viewMonth, 1);
+        var startOffset = (firstDay.getDay() + 6) % 7; // Monday = 0
+        var daysInMonth = new Date(viewYear, viewMonth + 1, 0).getDate();
+
+        for (var e = 0; e < startOffset; e++) {
+            var blank = document.createElement('div');
+            grid.appendChild(blank);
+        }
+
+        for (var d = 1; d <= daysInMonth; d++) {
+            var cell = document.createElement('div');
+            var dt = new Date(viewYear, viewMonth, d);
+            var isSun = dt.getDay() === 0;
+            var iso = isoFor(viewYear, viewMonth, d);
+            var st = statusForDate(iso, isSun);
+
+            var cls = 'lm-cal-day';
+            if (isSun) cls += ' lm-cal-day--sun';
+            if (st === 'Approved') cls += ' lm-cal-day--approved';
+            if (st === 'Pending') cls += ' lm-cal-day--pending';
+            if (iso === todayIso) cls += ' lm-cal-day--today';
+
+            cell.className = cls;
+            cell.textContent = d;
+            grid.appendChild(cell);
+        }
+    }
+
+    if (grid) {
+        renderCalendar();
+        prevBtn.addEventListener('click', function () {
+            viewMonth--;
+            if (viewMonth < 0) { viewMonth = 11; viewYear--; }
+            renderCalendar();
+        });
+        nextBtn.addEventListener('click', function () {
+            viewMonth++;
+            if (viewMonth > 11) { viewMonth = 0; viewYear++; }
+            renderCalendar();
+        });
+    }
+
+    // ── Upcoming List ────────────────────────────────────────────────
+    var upEl = document.getElementById('upcoming-list');
+    if (upEl) {
+        var upcoming = leaves
+            .filter(function (l) {
+                return (l.status === 'Approved' || l.status === 'Pending') && l.to_date >= todayIso;
+            })
+            .sort(function (a, b) { return a.from_date.localeCompare(b.from_date); })
+            .slice(0, 4);
+
+        if (upcoming.length === 0) {
+            upEl.innerHTML = '<p class="text-muted small mb-0">No upcoming leave scheduled.</p>';
+        } else {
+            upcoming.forEach(function (l) {
+                var item = document.createElement('div');
+                item.className = 'lm-upcoming-item';
+
+                var left = document.createElement('div');
+                var dates = document.createElement('div');
+                dates.className = 'fw-medium small';
+                dates.textContent = l.from_date === l.to_date ? l.from_date : l.from_date + ' to ' + l.to_date;
+                var reason = document.createElement('div');
+                reason.className = 'text-muted small';
+                reason.textContent = l.reason;
+                left.appendChild(dates);
+                left.appendChild(reason);
+
+                var right = document.createElement('span');
+                right.className = 'lm-status small';
+                var dot = document.createElement('span');
+                dot.className = 'lm-dot lm-dot--' + l.status.toLowerCase();
+                right.appendChild(dot);
+                right.appendChild(document.createTextNode(l.status));
+
+                item.appendChild(left);
+                item.appendChild(right);
+                upEl.appendChild(item);
+            });
+        }
+    }
+
+    // ── Request Filter Tabs ──────────────────────────────────────────
+    var tabs = document.querySelectorAll('.lm-tab-btn');
+    var rows = document.querySelectorAll('#requests-table tbody tr');
+    var emptyMsg = document.getElementById('filter-empty');
+
+    tabs.forEach(function (tab) {
+        tab.addEventListener('click', function () {
+            tabs.forEach(function (t) { t.classList.remove('is-active'); });
+            tab.classList.add('is-active');
+
+            var filter = tab.getAttribute('data-filter');
+            var visible = 0;
+            rows.forEach(function (row) {
+                var match = filter === 'All' || row.getAttribute('data-status') === filter;
+                row.style.display = match ? '' : 'none';
+                if (match) visible++;
+            });
+            if (emptyMsg) {
+                emptyMsg.classList.toggle('d-none', visible > 0);
+            }
+        });
+    });
+})();
+</script>
+{% endblock %}

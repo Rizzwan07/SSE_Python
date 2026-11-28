@@ -1,0 +1,180 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>{% block title %}Leave Manager{% endblock %}</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@600;700&family=Instrument+Sans:wght@400;500;600&display=swap"
+          rel="stylesheet">
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/css/bootstrap.min.css"
+          rel="stylesheet">
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css"
+          rel="stylesheet">
+    <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body>
+
+{% block toasts %}
+{% with messages = get_flashed_messages(with_categories=true) %}
+{% if messages %}
+<div class="lm-toast-stack" aria-live="polite" aria-atomic="true">
+    {% for category, message in messages %}
+    <div class="lm-toast lm-toast--{{ category }}" role="alert">
+        <div class="d-flex align-items-start gap-2">
+            {% if category == 'success' %}
+                <i class="bi bi-check-circle-fill lm-toast-icon--success mt-1"></i>
+            {% elif category == 'danger' %}
+                <i class="bi bi-exclamation-circle-fill lm-toast-icon--danger mt-1"></i>
+            {% elif category == 'warning' %}
+                <i class="bi bi-exclamation-triangle-fill lm-toast-icon--warning mt-1"></i>
+            {% else %}
+                <i class="bi bi-info-circle-fill lm-toast-icon--info mt-1"></i>
+            {% endif %}
+            <span>{{ message }}</span>
+        </div>
+        <button type="button" class="btn-close btn-sm" aria-label="Close"
+                onclick="this.closest('.lm-toast').remove()"></button>
+    </div>
+    {% endfor %}
+</div>
+{% endif %}
+{% endwith %}
+{% endblock %}
+
+{% block shell %}
+<div class="lm-shell">
+    {% if session.get('user_id') %}
+    <header class="lm-mobile-bar">
+        <a class="lm-brand-name" href="/">Leave Manager</a>
+        <button type="button" class="lm-menu-btn" id="lm-menu-toggle" aria-label="Toggle menu">
+            <i class="bi bi-list"></i>
+        </button>
+    </header>
+
+    <div class="lm-backdrop" id="lm-sidebar-backdrop"></div>
+
+    <aside class="lm-sidebar" id="lm-sidebar" aria-label="Primary navigation">
+        <div class="lm-sidebar-head">
+            <a class="lm-brand-name" href="/">Leave Manager</a>
+            <button type="button" class="lm-drawer-close" id="lm-menu-close" aria-label="Close menu">
+                <i class="bi bi-x-lg"></i>
+            </button>
+        </div>
+
+        <ul class="lm-nav-list">
+            {% if session.get('role') == 'employee' %}
+            <li>
+                <a href="{{ url_for('employee.dashboard') }}"
+                   class="lm-nav-link {% if request.endpoint == 'employee.dashboard' %}is-active{% endif %}">
+                    <i class="bi bi-grid"></i>
+                    <span>Dashboard</span>
+                </a>
+            </li>
+            <li>
+                <a href="{{ url_for('employee.apply_leave') }}"
+                   class="lm-nav-link {% if request.endpoint == 'employee.apply_leave' %}is-active{% endif %}">
+                    <i class="bi bi-plus-circle"></i>
+                    <span>Apply for leave</span>
+                </a>
+            </li>
+            {% elif session.get('role') == 'manager' %}
+            <li>
+                <a href="{{ url_for('manager.dashboard') }}#pending-section"
+                   data-manager-tab="pending"
+                   class="lm-nav-link {% if request.endpoint == 'manager.dashboard' %}is-active{% endif %}">
+                    <i class="bi bi-inbox"></i>
+                    <span>Pending requests</span>
+                </a>
+            </li>
+            <li>
+                <a href="{{ url_for('manager.dashboard') }}#locked-section"
+                   data-manager-tab="locked"
+                   class="lm-nav-link">
+                    <i class="bi bi-shield-lock"></i>
+                    <span>Locked accounts</span>
+                </a>
+            </li>
+            {% endif %}
+        </ul>
+
+        <div class="lm-sidebar-foot">
+            <div class="lm-user-card">
+                <span class="lm-avatar">{{ user_initials }}</span>
+                <div class="lm-user-info">
+                    <div class="lm-user-name">{{ session.get('full_name') }}</div>
+                    <div class="lm-user-role">{{ session.get('role', '') | capitalize }}</div>
+                </div>
+            </div>
+            <a href="{{ url_for('auth.logout') }}" class="lm-logout-btn">
+                <i class="bi bi-box-arrow-right"></i>
+                <span>Logout</span>
+            </a>
+        </div>
+    </aside>
+    {% endif %}
+
+    <main class="lm-main">
+        <div class="lm-main-inner">
+            {% block page_header %}
+            {% if session.get('user_id') %}
+            <div class="lm-page-header">
+                <h1 class="lm-greeting">{{ greeting }}, {{ session.get('full_name', '').split()[0] }}</h1>
+                <span class="lm-today-date">{{ today_label }}</span>
+            </div>
+            {% endif %}
+            {% endblock %}
+            {% block content %}{% endblock %}
+        </div>
+    </main>
+</div>
+{% endblock %}
+
+<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/js/bootstrap.bundle.min.js"></script>
+<script>
+(function () {
+    // Auto-dismiss toasts after 4 seconds
+    document.querySelectorAll('.lm-toast').forEach(function (toast) {
+        setTimeout(function () {
+            if (toast.parentNode) toast.remove();
+        }, 4200);
+    });
+
+    // Mobile sidebar toggle
+    var toggle = document.getElementById('lm-menu-toggle');
+    var closeBtn = document.getElementById('lm-menu-close');
+    var sidebar = document.getElementById('lm-sidebar');
+    var backdrop = document.getElementById('lm-sidebar-backdrop');
+    if (toggle && sidebar && backdrop) {
+        function closeDrawer() {
+            sidebar.classList.remove('is-open');
+            backdrop.classList.remove('is-open');
+        }
+        toggle.addEventListener('click', function () {
+            sidebar.classList.toggle('is-open');
+            backdrop.classList.toggle('is-open');
+        });
+        if (closeBtn) closeBtn.addEventListener('click', closeDrawer);
+        backdrop.addEventListener('click', closeDrawer);
+        sidebar.querySelectorAll('.lm-nav-link').forEach(function (link) {
+            link.addEventListener('click', closeDrawer);
+        });
+    }
+
+    // Loading state on submit buttons (respects cancelled confirm() prompts)
+    document.querySelectorAll('form').forEach(function (form) {
+        form.addEventListener('submit', function (e) {
+            if (e.defaultPrevented) return;
+            var btn = form.querySelector('button[type="submit"]');
+            if (btn && !btn.disabled) {
+                btn.disabled = true;
+                btn.setAttribute('aria-busy', 'true');
+            }
+        });
+    });
+})();
+</script>
+{% block scripts %}{% endblock %}
+</body>
+</html>

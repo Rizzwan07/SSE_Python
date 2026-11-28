@@ -1,0 +1,212 @@
+{% extends "base.html" %}
+{% block title %}Manager Dashboard – Leave Manager{% endblock %}
+
+{% block content %}
+<div class="row g-3 mb-4">
+    <div class="col-12 col-md-4">
+        <button type="button" class="lm-stat-dominant lm-stat-btn w-100 text-start" data-manager-tab="pending">
+            <div class="lm-stat-label">Pending requests</div>
+            <div class="lm-stat-value">{{ pending | length }}</div>
+        </button>
+    </div>
+    <div class="col-6 col-md-4">
+        <button type="button" class="lm-stat-quiet lm-stat-btn w-100 text-start" data-manager-tab="locked">
+            <div class="lm-stat-label">Locked accounts</div>
+            <div class="lm-stat-value">{{ locked | length }}</div>
+        </button>
+    </div>
+    <div class="col-6 col-md-4">
+        <div class="lm-stat-quiet">
+            <div class="lm-stat-label">On leave today</div>
+            <div class="lm-stat-value">{{ on_leave_today }}</div>
+        </div>
+    </div>
+</div>
+
+<section id="pending-section" class="mb-5">
+    <h2 class="h5 mb-3">Requests awaiting review</h2>
+
+    {% if pending %}
+    <div class="lm-table-wrap">
+        <table class="lm-table">
+            <thead>
+                <tr>
+                    <th>Employee</th>
+                    <th>Dates</th>
+                    <th>Balance impact</th>
+                    <th>Reason</th>
+                    <th></th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for r in pending %}
+                {% set over_balance = r['days'] > r['leave_balance'] %}
+                {% set usage_pct = 100 if r['leave_balance'] <= 0 else ([((r['days'] / r['leave_balance']) * 100) | int, 100] | min) %}
+                <tr>
+                    <td data-label="Employee">
+                        <div class="d-flex align-items-center gap-2 justify-content-end justify-content-md-start">
+                            <span class="lm-avatar lm-avatar--light">{{ r['full_name'] | initials }}</span>
+                            <span class="fw-medium">{{ r['full_name'] }}</span>
+                        </div>
+                    </td>
+                    <td class="lm-cell-nowrap" data-label="Dates">
+                        {% if r['from_date'] == r['to_date'] %}
+                            {{ r['from_date'] }}
+                        {% else %}
+                            {{ r['from_date'] }} to {{ r['to_date'] }}
+                        {% endif %}
+                    </td>
+                    <td class="lm-cell-nowrap" data-label="Balance impact">
+                        <div>
+                            <span>{{ r['days'] }} day{{ '' if r['days'] == 1 else 's' }} of {{ r['leave_balance'] }} left</span>
+                            <div class="lm-mini-meter ms-auto ms-md-0" aria-hidden="true">
+                                <div class="lm-mini-meter-fill {% if over_balance %}lm-mini-meter-fill--over{% endif %}"
+                                     style="width: {{ usage_pct }}%;"></div>
+                            </div>
+                            {% if over_balance %}
+                            <div class="small text-danger mt-1">Not enough balance</div>
+                            {% endif %}
+                        </div>
+                    </td>
+                    <td data-label="Reason">{{ r['reason'] }}</td>
+                    <td class="lm-cell-nowrap lm-mobile-actions" data-label="">
+                        <div class="d-flex justify-content-end gap-2">
+                            <form method="POST" action="{{ url_for('manager.approve', request_id=r['id']) }}">
+                                {% if over_balance %}
+                                <button type="submit" class="btn btn-primary btn-sm" disabled
+                                        title="Not enough balance">
+                                    <i class="bi bi-check2"></i>
+                                    <span>Approve</span>
+                                </button>
+                                {% else %}
+                                <button type="submit" class="btn btn-primary btn-sm">
+                                    <i class="bi bi-check2"></i>
+                                    <span>Approve</span>
+                                </button>
+                                {% endif %}
+                            </form>
+                            <form method="POST" action="{{ url_for('manager.reject', request_id=r['id']) }}"
+                                  onsubmit="return confirm('Reject this leave request?');">
+                                <button type="submit" class="btn btn-outline-danger btn-sm">
+                                    <i class="bi bi-x-lg"></i>
+                                    <span>Reject</span>
+                                </button>
+                            </form>
+                        </div>
+                    </td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+    {% else %}
+    <div class="lm-empty">
+        Nothing waiting for you. All leave requests have been reviewed.
+    </div>
+    {% endif %}
+</section>
+
+<section id="locked-section">
+    <h2 class="h5 mb-3">Locked accounts</h2>
+
+    {% if locked %}
+    <div class="lm-table-wrap">
+        <table class="lm-table">
+            <thead>
+                <tr>
+                    <th>Username</th>
+                    <th>Name</th>
+                    <th></th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for u in locked %}
+                <tr>
+                    <td data-label="Username">{{ u['username'] }}</td>
+                    <td data-label="Name">{{ u['full_name'] }}</td>
+                    <td class="lm-cell-nowrap text-end lm-mobile-actions" data-label="">
+                        <form method="POST" action="{{ url_for('manager.unlock', user_id=u['id']) }}"
+                              class="lm-unlock-form">
+                            <button type="submit" class="btn btn-outline-neutral btn-sm">
+                                <i class="bi bi-unlock"></i>
+                                <span>Unlock account</span>
+                            </button>
+                        </form>
+                    </td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+    {% else %}
+    <div class="lm-empty">
+        No locked accounts.
+    </div>
+    {% endif %}
+</section>
+{% endblock %}
+
+{% block scripts %}
+<script>
+(function () {
+    var pendingSection = document.getElementById('pending-section');
+    var lockedSection = document.getElementById('locked-section');
+    var navLinks = document.querySelectorAll('.lm-nav-link[data-manager-tab]');
+    var tabTriggers = document.querySelectorAll('[data-manager-tab]');
+
+    function setView(view, updateHash) {
+        var isLocked = view === 'locked';
+        if (pendingSection) pendingSection.classList.toggle('d-none', isLocked);
+        if (lockedSection) lockedSection.classList.toggle('d-none', !isLocked);
+
+        navLinks.forEach(function (link) {
+            var match = link.getAttribute('data-manager-tab') === (isLocked ? 'locked' : 'pending');
+            link.classList.toggle('is-active', match);
+        });
+
+        if (updateHash) {
+            var targetHash = isLocked ? '#locked-section' : '#pending-section';
+            if (window.location.hash !== targetHash) {
+                history.replaceState(null, '', targetHash);
+            }
+        }
+    }
+
+    function resolveInitialView() {
+        var stayLocked = sessionStorage.getItem('lm_unlock_return') === '1';
+        if (stayLocked) {
+            sessionStorage.removeItem('lm_unlock_return');
+            setView('locked', true);
+            return;
+        }
+        if (window.location.hash === '#locked-section') {
+            setView('locked', false);
+        } else {
+            setView('pending', false);
+        }
+    }
+
+    tabTriggers.forEach(function (el) {
+        el.addEventListener('click', function (e) {
+            var view = el.getAttribute('data-manager-tab');
+            if (el.tagName === 'A') {
+                e.preventDefault();
+            }
+            setView(view, true);
+        });
+    });
+
+    window.addEventListener('hashchange', function () {
+        setView(window.location.hash === '#locked-section' ? 'locked' : 'pending', false);
+    });
+
+    document.querySelectorAll('.lm-unlock-form').forEach(function (form) {
+        form.addEventListener('submit', function () {
+            sessionStorage.setItem('lm_unlock_return', '1');
+        });
+    });
+
+    resolveInitialView();
+})();
+</script>
+{% endblock %}

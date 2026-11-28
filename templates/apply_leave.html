@@ -1,0 +1,135 @@
+{% extends "base.html" %}
+{% block title %}Apply for Leave – Leave Manager{% endblock %}
+
+{% block page_header %}{% endblock %}
+
+{% block content %}
+<div class="row g-4 align-items-start">
+    <div class="col-lg-7">
+        <section class="lm-surface">
+            <h1 class="h3 mb-3">Apply for leave</h1>
+
+            <form method="POST" action="{{ url_for('employee.apply_leave') }}">
+                <div class="row g-3 mb-3">
+                    <div class="col-sm-6">
+                        <label for="from_date" class="form-label">From date</label>
+                        <input type="date" class="form-control" id="from_date"
+                               name="from_date" value="{{ from_date }}" min="{{ today_iso }}" required>
+                        {% for err in field_errors.from_date %}
+                        <div class="lm-field-error">{{ err }}</div>
+                        {% endfor %}
+                    </div>
+
+                    <div class="col-sm-6">
+                        <label for="to_date" class="form-label">To date</label>
+                        <input type="date" class="form-control" id="to_date"
+                               name="to_date" value="{{ to_date }}" min="{{ today_iso }}" required>
+                        {% for err in field_errors.to_date %}
+                        <div class="lm-field-error">{{ err }}</div>
+                        {% endfor %}
+                    </div>
+                </div>
+
+                {% for err in field_errors.range %}
+                <div class="lm-field-error mb-3">{{ err }}</div>
+                {% endfor %}
+
+                <div class="mb-4">
+                    <label for="reason" class="form-label">Reason</label>
+                    <textarea class="form-control" id="reason" name="reason"
+                              rows="3" required>{{ reason }}</textarea>
+                    {% for err in field_errors.reason %}
+                    <div class="lm-field-error">{{ err }}</div>
+                    {% endfor %}
+                </div>
+
+                <div class="d-grid d-sm-flex align-items-center gap-2 gap-sm-3">
+                    <button type="submit" class="btn btn-primary text-nowrap">Submit request</button>
+                    <a href="{{ url_for('employee.dashboard') }}" class="btn btn-outline-neutral text-nowrap">Back to dashboard</a>
+                </div>
+            </form>
+        </section>
+    </div>
+
+    <div class="col-lg-5">
+        <aside class="lm-surface" aria-label="Leave summary">
+            <h2 class="h5 mb-2">Request summary</h2>
+            <p class="text-muted small mb-3">
+                Current balance: <strong>{{ balance }} day{{ '' if balance == 1 else 's' }}</strong>
+            </p>
+            <div id="live-summary" class="fw-medium" aria-live="polite">
+                Pick a date range to see how many leave days it uses.
+            </div>
+            <div id="live-balance-warn" class="lm-summary-warn d-none" role="status"></div>
+        </aside>
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+(function () {
+    var fromEl = document.getElementById('from_date');
+    var toEl = document.getElementById('to_date');
+    var summaryEl = document.getElementById('live-summary');
+    var warnEl = document.getElementById('live-balance-warn');
+    var currentBalance = {{ balance | tojson }};
+
+    function updateSummary() {
+        warnEl.classList.add('d-none');
+        warnEl.textContent = '';
+
+        if (!fromEl.value || !toEl.value) {
+            summaryEl.textContent = 'Pick a date range to see how many leave days it uses.';
+            return;
+        }
+        var start = new Date(fromEl.value + 'T00:00:00');
+        var end = new Date(toEl.value + 'T00:00:00');
+        if (isNaN(start) || isNaN(end)) {
+            summaryEl.textContent = 'Enter valid dates to preview leave days.';
+            return;
+        }
+        if (end < start) {
+            summaryEl.textContent = 'End date must be on or after the start date.';
+            return;
+        }
+
+        var days = 0;
+        var cur = new Date(start);
+        while (cur <= end) {
+            if (cur.getDay() !== 0) days++;
+            cur.setDate(cur.getDate() + 1);
+        }
+
+        if (days === 0) {
+            summaryEl.textContent = '0 leave days (Sundays are not counted).';
+            return;
+        }
+
+        var remaining = currentBalance - days;
+        var dayLabel = days + ' leave day' + (days === 1 ? '' : 's');
+        var afterLabel = remaining >= 0
+            ? remaining + ' day' + (remaining === 1 ? '' : 's') + ' left after this'
+            : 'exceeds balance by ' + Math.abs(remaining) + ' day' + (Math.abs(remaining) === 1 ? '' : 's');
+
+        summaryEl.textContent = dayLabel + ', Sundays not counted, ' + afterLabel + '.';
+
+        if (days > currentBalance) {
+            warnEl.textContent = 'Warning: this request exceeds your current balance of ' + currentBalance + ' days.';
+            warnEl.classList.remove('d-none');
+        }
+    }
+
+    function clearFieldErrors(el) {
+        var errs = el.parentElement.querySelectorAll('.lm-field-error');
+        errs.forEach(function (node) { node.remove(); });
+    }
+
+    fromEl.addEventListener('input', function () { clearFieldErrors(fromEl); updateSummary(); });
+    fromEl.addEventListener('change', function () { clearFieldErrors(fromEl); updateSummary(); });
+    toEl.addEventListener('input', function () { clearFieldErrors(toEl); updateSummary(); });
+    toEl.addEventListener('change', function () { clearFieldErrors(toEl); updateSummary(); });
+    updateSummary();
+})();
+</script>
+{% endblock %}
